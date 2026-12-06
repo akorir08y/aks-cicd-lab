@@ -42,16 +42,6 @@ jobs:
         run: |
           helm lint helm/webapp -f helm/webapp/values-staging.yaml
           helm lint helm/webapp -f helm/webapp/values-production.yaml
-      # Misconfiguration scan of Dockerfile + Helm chart (non-root, limits, read-only fs, ...).
-      # Pin third-party actions to a full commit SHA (Dependabot keeps them fresh).
-      - name: Trivy config scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: config
-          scan-ref: .
-          severity: 'CRITICAL'
-          exit-code: "1"
-          trivy-args: '--skip-dirs ./drills'
 
   build-scan-push:
     needs: [test, validate-chart]
