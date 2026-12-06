@@ -1,5 +1,5 @@
 # ---- build stage: install dependencies into an isolated prefix ----
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 
 # Add this line right after FROM to update all packages
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # ---- runtime stage: only what we need, non-root ----
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin appuser
 WORKDIR /app
