@@ -151,7 +151,7 @@ jobs:
           mkdir -p zap-out && chmod 777 zap-out
           docker run --rm -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t "http://staging.${{ vars.INGRESS_IP }}.nip.io" -m 2 -r zap-report.html -I
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: zap-report
