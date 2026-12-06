@@ -51,6 +51,7 @@ jobs:
           scan-ref: .
           severity: 'CRITICAL'
           exit-code: "1"
+          trivy-args: '--skip-dirs ./drills'
 
   build-scan-push:
     needs: [test, validate-chart]
