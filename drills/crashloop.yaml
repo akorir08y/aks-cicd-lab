@@ -1,0 +1,16 @@
+# Drill: CrashLoopBackOff.  kubectl apply -f drills/crashloop.yaml
+# Then: kubectl -n drills get pods -w ; kubectl -n drills logs deploy/crashloop --previous ; kubectl -n drills describe pod -l app=crashloop
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: crashloop, namespace: drills}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: crashloop}}
+  template:
+    metadata: {labels: {app: crashloop}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'missing DATABASE_URL, exiting'; exit 1"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}

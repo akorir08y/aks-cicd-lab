@@ -1,0 +1,11 @@
+config:
+  APP_ENV: production
+  APP_MESSAGE: hello from production
+  ENABLE_LOAD_ENDPOINT: "false"            # never expose the CPU burner in production
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+pdb:
+  enabled: true
+  minAvailable: 1

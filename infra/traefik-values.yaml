@@ -1,0 +1,32 @@
+# Traefik as the Ingress controller (ingress-nginx was retired in March 2026).
+deployment:
+  replicas: 1
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+providers:
+  kubernetesCRD:
+    enabled: false          # we only use standard Ingress resources
+  kubernetesIngress:
+    enabled: true
+    publishedService:
+      enabled: true
+ingressRoute:
+  dashboard:
+    enabled: false
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-health-probe-protocol: tcp
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 300m
+    memory: 192Mi
+logs:
+  general:
+    level: INFO
+  access:
+    enabled: true

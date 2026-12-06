@@ -1,0 +1,19 @@
+# Drill: Pending pods -> Cluster Autoscaler adds a node.  kubectl apply -f drills/pending-scaleup.yaml
+# Watch: kubectl -n drills get pods -w ; kubectl get nodes -w ; kubectl -n drills describe pod <pending-pod>
+# Cleanup: kubectl delete -f drills/pending-scaleup.yaml   (the extra node is removed after ~5-10 minutes)
+# Cost note: the second node bills while it exists, so delete this drill when you are done.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hog, namespace: drills}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: hog}}
+  template:
+    metadata: {labels: {app: hog}}
+    spec:
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.9
+          resources:
+            requests: {cpu: 700m, memory: 256Mi}
+            limits: {cpu: 700m, memory: 256Mi}

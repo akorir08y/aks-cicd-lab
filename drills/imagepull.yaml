@@ -1,0 +1,15 @@
+# Drill: ImagePullBackOff.  kubectl apply -f drills/imagepull.yaml
+# Then: kubectl -n drills describe pod -l app=badimage   (read the Events)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: badimage, namespace: drills}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: badimage}}
+  template:
+    metadata: {labels: {app: badimage}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:does-not-exist
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}

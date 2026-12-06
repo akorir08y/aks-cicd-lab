@@ -1,0 +1,208 @@
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a running deploy on main; do cancel superseded PR runs.
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_REPO: ${{ vars.ACR_NAME }}.azurecr.io/webapp
+
+jobs:
+  # ---------------------------------------------------------------- CI
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - run: pip install -r app/requirements-dev.txt
+      - run: python -m pytest -q
+        working-directory: app
+
+  validate-chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Helm lint (both environments)
+        run: |
+          helm lint helm/webapp -f helm/webapp/values-staging.yaml
+          helm lint helm/webapp -f helm/webapp/values-production.yaml
+      # Misconfiguration scan of Dockerfile + Helm chart (non-root, limits, read-only fs, ...).
+      # Pin third-party actions to a full commit SHA (Dependabot keeps them fresh).
+      - name: Trivy config scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  build-scan-push:
+    needs: [test, validate-chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (local, for scanning)
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          load: true
+          tags: webapp:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy image scan (fails on HIGH/CRITICAL that have a fix)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: webapp:scan
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Azure login (OIDC)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to ACR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+      - name: Build and push (tag = commit SHA, never "latest")
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_REPO }}:${{ github.sha }}
+          cache-from: type=gha
+
+  # ---------------------------------------------------------------- CD: staging
+  deploy-staging:
+    needs: build-scan-push
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/aks-login
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          resource-group: ${{ vars.AZ_RESOURCE_GROUP }}
+          cluster: ${{ vars.AKS_CLUSTER }}
+
+      # --atomic: if the rollout does not become healthy in time, Helm rolls back by itself.
+      - name: Helm upgrade (staging)
+        run: |
+          helm upgrade --install webapp helm/webapp \
+            --namespace staging \
+            -f helm/webapp/values-staging.yaml \
+            --set image.repository="$IMAGE_REPO" \
+            --set image.tag="${{ github.sha }}" \
+            --set ingress.host="staging.${{ vars.INGRESS_IP }}.nip.io" \
+            --atomic --wait --timeout 5m
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 20); do
+            body="$(curl -fsS -H 'Host: staging.${{ vars.INGRESS_IP }}.nip.io' http://${{ vars.INGRESS_IP }}/ || true)"
+            echo "$body"
+            echo "$body" | grep -q "${{ github.sha }}" && exit 0
+            sleep 5
+          done
+          echo "Smoke test failed: running version is not ${{ github.sha }}"; exit 1
+
+  # ---------------------------------------------------------------- DAST
+  dast:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: OWASP ZAP baseline scan against staging
+        run: |
+          mkdir -p zap-out && chmod 777 zap-out
+          docker run --rm -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t "http://staging.${{ vars.INGRESS_IP }}.nip.io" -m 2 -r zap-report.html -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-report
+          path: zap-out/zap-report.html
+
+  # ---------------------------------------------------------------- CD: production
+  deploy-production:
+    needs: dast
+    runs-on: ubuntu-latest
+    environment: production        # configure a required reviewer on this environment
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/aks-login
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          resource-group: ${{ vars.AZ_RESOURCE_GROUP }}
+          cluster: ${{ vars.AKS_CLUSTER }}
+
+      - name: Helm upgrade (production)
+        run: |
+          helm upgrade --install webapp helm/webapp \
+            --namespace production \
+            -f helm/webapp/values-production.yaml \
+            --set image.repository="$IMAGE_REPO" \
+            --set image.tag="${{ github.sha }}" \
+            --set ingress.host="app.${{ vars.INGRESS_IP }}.nip.io" \
+            --atomic --wait --timeout 5m
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 20); do
+            body="$(curl -fsS -H 'Host: app.${{ vars.INGRESS_IP }}.nip.io' http://${{ vars.INGRESS_IP }}/ || true)"
+            echo "$body"
+            echo "$body" | grep -q "${{ github.sha }}" && break
+            sleep 5
+          done
+          echo "$body" | grep -q "${{ github.sha }}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Production deploy"
+            echo "- Version: \`${{ github.sha }}\`"
+            echo "- URL: http://app.${{ vars.INGRESS_IP }}.nip.io"
+            echo '```'
+            helm history webapp -n production --max 5 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

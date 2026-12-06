@@ -1,0 +1,16 @@
+# Drill: OOMKilled (exit code 137).  kubectl apply -f drills/oomkill.yaml
+# Then: kubectl -n drills describe pod -l app=oom   (look at Last State / Reason)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oom, namespace: drills}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: oom}}
+  template:
+    metadata: {labels: {app: oom}}
+    spec:
+      containers:
+        - name: app
+          image: python:3.12-slim
+          command: ["python", "-c", "x = bytearray(300 * 1024 * 1024); import time; time.sleep(3600)"]
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 100Mi}}

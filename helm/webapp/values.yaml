@@ -1,0 +1,49 @@
+replicaCount: 2            # ignored when autoscaling.enabled is true
+
+image:
+  repository: example.azurecr.io/webapp   # overridden by the pipeline
+  tag: "0.0.0-dev"                         # overridden by the pipeline (git SHA)
+  pullPolicy: IfNotPresent
+
+# Becomes a ConfigMap, injected as environment variables.
+config:
+  APP_ENV: local
+  APP_MESSAGE: hello from kubernetes
+  ENABLE_LOAD_ENDPOINT: "false"
+
+probes:
+  startupPath: /healthz
+  livenessPath: /healthz
+  readinessPath: /readyz
+
+# Requests are what the scheduler reserves and what HPA measures against.
+# Limits are the ceiling: over memory limit = OOMKilled, over CPU limit = throttled.
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 250m
+    memory: 192Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false
+  minAvailable: 1
+
+ingress:
+  enabled: true
+  className: traefik
+  host: webapp.example.com                 # overridden by the pipeline
+  tls:
+    enabled: false                         # needs a real domain + cert-manager (see README)
+    clusterIssuer: letsencrypt-prod
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: traefik                # only the ingress controller may reach the pods

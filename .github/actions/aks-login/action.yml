@@ -1,0 +1,22 @@
+name: aks-login
+description: Log in to Azure with OIDC and point kubectl/helm at the AKS cluster
+inputs:
+  client-id:       {required: true, description: Entra app (client) ID}
+  tenant-id:       {required: true, description: Tenant ID}
+  subscription-id: {required: true, description: Subscription ID}
+  resource-group:  {required: true, description: AKS resource group}
+  cluster:         {required: true, description: AKS cluster name}
+runs:
+  using: composite
+  steps:
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+    - name: Get kubeconfig (Entra ID + Azure RBAC)
+      shell: bash
+      run: |
+        command -v kubelogin >/dev/null || sudo az aks install-cli
+        az aks get-credentials -g "${{ inputs.resource-group }}" -n "${{ inputs.cluster }}" --overwrite-existing
+        kubelogin convert-kubeconfig -l azurecli

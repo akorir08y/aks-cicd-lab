@@ -1,0 +1,11 @@
+replicaCount: 1
+config:
+  APP_ENV: staging
+  APP_MESSAGE: hello from staging
+  ENABLE_LOAD_ENDPOINT: "true"             # lets you generate CPU load for the HPA demo
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+pdb:
+  enabled: false
