@@ -24,7 +24,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/aks-login
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
