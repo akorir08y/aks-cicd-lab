@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  IMAGE_REPO: ${{ vars.ACR_NAME }}.azurecr.io/webapp
+  IMAGE_REPO: acraksfbbaae5901.azurecr.io/webapp
 
 jobs:
   # ---------------------------------------------------------------- CI
@@ -91,7 +91,7 @@ jobs:
 
       - name: Log in to ACR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: az acr login --name "${{ vars.ACR_NAME }}"
+        run: az acr login --name "acraksfbbaae5901"
       - name: Build and push (tag = commit SHA, never "latest")
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
