@@ -15,9 +15,11 @@ ingressRoute:
   dashboard:
     enabled: false
 service:
-  type: LoadBalancer
+  spec:
+    type: LoadBalancer
   annotations:
     service.beta.kubernetes.io/azure-load-balancer-health-probe-protocol: tcp
+    service.beta.kubernetes.io/azure-pip-name: "savannah-task-3-ip"
 resources:
   requests:
     cpu: 50m
@@ -25,8 +27,7 @@ resources:
   limits:
     cpu: 300m
     memory: 192Mi
-logs:
-  general:
-    level: INFO
-  access:
-    enabled: true
+log:
+  level: INFO
+accessLog:
+  enabled: true

@@ -14,3 +14,6 @@ spec:
           image: python:3.12-slim
           command: ["python", "-c", "x = bytearray(300 * 1024 * 1024); import time; time.sleep(3600)"]
           resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {cpu: 100m, memory: 100Mi}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true

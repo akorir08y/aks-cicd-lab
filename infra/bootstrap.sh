@@ -31,16 +31,20 @@ az group create -n "$RG" -l "$LOCATION" -o none
 az acr create -g "$RG" -n "$ACR_NAME" --sku Basic -o none
 
 echo ">> AKS cluster (Free tier control plane, ~5-10 minutes)"
-az aks create -g "$RG" -n "$CLUSTER" -l "$LOCATION" \
-  --tier free \
-  --node-count 1 --node-vm-size "$NODE_SIZE" --node-osdisk-size 32 \
-  --enable-cluster-autoscaler --min-count 1 --max-count 2 \
-  --cluster-autoscaler-profile scan-interval=20s scale-down-unneeded-time=5m \
-  --network-plugin azure --network-plugin-mode overlay --network-dataplane cilium \
-  --enable-aad --enable-azure-rbac \
-  --enable-oidc-issuer --enable-workload-identity \
-  --attach-acr "$ACR_NAME" \
-  --generate-ssh-keys -o none
+if az aks show -g "$RG" -n "$CLUSTER" >/dev/null 2>&1; then
+  echo "Cluster $CLUSTER already exists, skipping creation."
+else
+  az aks create -g "$RG" -n "$CLUSTER" -l "$LOCATION" \
+    --tier free \
+    --node-count 1 --node-vm-size "$NODE_SIZE" --node-osdisk-size 32 \
+    --enable-cluster-autoscaler --min-count 1 --max-count 2 \
+    --cluster-autoscaler-profile scan-interval=20s scale-down-unneeded-time=5m \
+    --network-plugin azure --network-plugin-mode overlay --network-dataplane cilium \
+    --enable-aad --enable-azure-rbac \
+    --enable-oidc-issuer --enable-workload-identity \
+    --attach-acr "$ACR_NAME" \
+    --generate-ssh-keys -o none
+fi
 
 AKS_ID="$(az aks show -g "$RG" -n "$CLUSTER" --query id -o tsv)"
 

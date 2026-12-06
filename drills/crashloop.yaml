@@ -14,3 +14,6 @@ spec:
           image: busybox:1.36
           command: ["sh", "-c", "echo 'missing DATABASE_URL, exiting'; exit 1"]
           resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
