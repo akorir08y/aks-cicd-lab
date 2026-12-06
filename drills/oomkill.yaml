@@ -9,6 +9,9 @@ spec:
   template:
     metadata: {labels: {app: oom}}
     spec:
+      securityContext:              # <--- ADD THIS (Pod level)
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
           image: python:3.12-slim

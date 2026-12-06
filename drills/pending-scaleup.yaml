@@ -11,6 +11,9 @@ spec:
   template:
     metadata: {labels: {app: hog}}
     spec:
+      securityContext:              # <--- ADD THIS (Pod level)
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: pause
           image: registry.k8s.io/pause:3.9

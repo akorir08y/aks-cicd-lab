@@ -9,6 +9,9 @@ spec:
   template:
     metadata: {labels: {app: crashloop}}
     spec:
+      securityContext:              # <--- ADD THIS (Pod level)
+        runAsNonRoot: true
+        runAsUser: 10001
       containers:
         - name: app
           image: busybox:1.36
